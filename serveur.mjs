@@ -424,7 +424,9 @@ async function corpsJson(req) {
 
 const FICHIERS = { '/': ['index.html', 'text/html'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/style.css': ['style.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'], '/lecture.js': ['lecture.js', 'text/javascript'], '/theme.js': ['theme.js', 'text/javascript'] };
-const HOTES = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
+// En conteneur derrière un proxy : HOTES_AUTORISES=ohipa.exemple.fr (séparés par des virgules).
+const HOTES = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`, ...(process.env.HOTES_AUTORISES ?? '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean)]);
+const origineAutorisee = o => { try { return HOTES.has(new URL(o).host.toLowerCase()); } catch { return false; } };
 const COMMUNS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https:; frame-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
@@ -436,10 +438,10 @@ const serveur = createServer(async (req, res) => {
   const json = (code, o) => envoyer(code, 'application/json', JSON.stringify(o));
   try {
     // Un autre site ne doit pas pouvoir se faire passer pour cette page.
-    if (!HOTES.has(req.headers.host)) return envoyer(403, 'text/plain', 'Hôte refusé');
+    if (!HOTES.has(req.headers.host?.toLowerCase())) return envoyer(403, 'text/plain', 'Hôte refusé');
     const { pathname: chemin, searchParams } = new URL(req.url, ADRESSE);
     // Une page d'un autre site ne doit pas pouvoir écrire ici : seules les requêtes de cette page passent.
-    if (req.method !== 'GET' && (req.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin' || req.method !== 'GET' && req.headers.origin && req.headers.origin !== ADRESSE && req.headers.origin !== `http://127.0.0.1:${PORT}`) return envoyer(403, 'text/plain', 'Origine refusée');
+    if (req.method !== 'GET' && (req.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin' || req.method !== 'GET' && req.headers.origin && !origineAutorisee(req.headers.origin)) return envoyer(403, 'text/plain', 'Origine refusée');
     if (req.method === 'POST' && chemin === '/api/actualiser') { actualiser(); return json(202, {}); }
     if (req.method === 'PUT' && chemin === '/api/perso') { const ok = await modifierPerso(await corpsJson(req)); return json(ok ? 200 : 400, monPerso()); }
     if (req.method === 'PUT' && chemin === '/api/preparer') {
@@ -491,7 +493,7 @@ serveur.on('error', async e => {
   console.error(`Le port ${PORT} est occupé par un autre programme. Choisissez-en un autre avec la variable PORT.`);
   process.exit(1);
 });
-serveur.listen(PORT, '127.0.0.1', () => {
+serveur.listen(PORT, process.env.HOTE || '127.0.0.1', () => {
   console.log(`ʻOhipa est ouvert sur ${ADRESSE}\nLaissez cette fenêtre ouverte. Fermez-la pour arrêter.\n`);
   actualiser();
   setInterval(actualiser, INTERVALLE);

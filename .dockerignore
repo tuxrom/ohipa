@@ -1,0 +1,6 @@
+donnees/
+node_modules/
+test/
+.git/
+*.md
+*.bak-*
