@@ -1,0 +1,37 @@
+{
+  "_aide": "Une ligne par source. secteur : pays, communes, etat ou prive. type : nom d'un extracteur de extracteurs.mjs. Voir LISEZ-MOI.md.",
+  "sources": [
+    { "id": "aravihi", "nom": "Aravihi, offres du Pays", "secteur": "pays", "officiel": true, "type": "aravihi", "pages": true, "jours": 180, "corps": "#contenu-ficheoffre", "url": "https://www.aravihi.gov.pf/offre-de-emploi/liste-offres.aspx?page={page}&LCID=1036", "site": "https://www.aravihi.gov.pf/" },
+    { "id": "chpf", "nom": "Hôpital du Taaone (CHPF)", "secteur": "pays", "officiel": true, "type": "flux-texte", "employeur": "Centre hospitalier de la Polynésie française", "domaine": "sante", "jours": 180, "url": "https://www.chpf.pf/category/offres_emplois_etudiants_formation/offres_emplois/feed/", "site": "https://www.chpf.pf/" },
+    { "id": "dti", "nom": "Concours du Pays (DTI)", "secteur": "pays", "officiel": true, "type": "flux-texte", "contrat": "concours", "employeur": "Administration de la Polynésie française", "exclure": "r[ée]sultats?|admis|calendrier|^\\d+ concours", "jours": 180, "url": "https://www.service-public.pf/dti/category/concours/feed/", "site": "https://www.service-public.pf/dti/nos-recrutements-2/" },
+    { "id": "ispf", "nom": "Institut de la statistique (ISPF)", "secteur": "pays", "officiel": true, "type": "ispf", "complet": true, "employeur": "ISPF", "url": "https://www.ispf.pf/ispf/recrutement" },
+    { "id": "opt", "nom": "Groupe OPT", "secteur": "pays", "officiel": true, "type": "opt", "complet": true, "peutEtreVide": true, "employeur": "Office des postes et télécommunications", "url": "https://groupe.opt.pf/offres-demploi.html" },
+    { "id": "cgf", "nom": "Communes (CGF)", "secteur": "communes", "officiel": true, "type": "cgf", "complet": true, "url": "https://www.cgf.pf/offres-demploi" },
+    { "id": "csp", "nom": "Choisir le service public", "secteur": "etat", "officiel": true, "type": "csp", "complet": true, "corps": "main .rte", "url": "https://choisirleservicepublic.gouv.fr/nos-offres/filtres/localisation/339/" },
+    { "id": "haut-commissariat", "nom": "Haut-commissariat", "secteur": "etat", "officiel": true, "type": "haut-commissariat", "employeur": "État", "inclure": "policiers? adjoints?|sans concours|(pour|en) la Polyn[ée]sie|en Polyn[ée]sie", "jours": 180, "url": "https://www.polynesie-francaise.gouv.fr/Actualites/Ressources-humaines-et-recrutement/Concours-et-recrutements" },
+    { "id": "upf", "nom": "Université de la Polynésie française", "secteur": "etat", "officiel": true, "type": "upf", "complet": true, "employeur": "Université de la Polynésie française", "url": ["https://www.upf.pf/fr/postes-pourvoir", "https://www.upf.pf/fr/offres-demplois-etudiants"], "site": "https://www.upf.pf/fr/postes-pourvoir" },
+    { "id": "vice-rectorat", "nom": "Vice-rectorat", "secteur": "etat", "officiel": true, "type": "vice-rectorat", "complet": true, "employeur": "Vice-rectorat de Polynésie française", "url": "https://www.ac-polynesie.pf/le-vice-rectorat-recrute-122372" },
+    { "id": "france-travail", "nom": "France Travail", "secteur": "prive", "officiel": true, "type": "france-travail", "complet": true, "sansTexte": true, "url": "https://candidat.francetravail.fr/offres/emploi/papeete/v808" },
+    { "id": "opus", "nom": "Groupe Wane (Opus)", "secteur": "prive", "officiel": false, "type": "recruitee", "complet": true, "url": "https://opus.recruitee.com/api/offers/", "site": "https://opus.recruitee.com/" },
+    { "id": "areiti", "nom": "Groupe Sin Tung Hing (Areiti)", "secteur": "prive", "officiel": false, "type": "taleez", "complet": true, "corps": ".description .desc", "url": "https://recrutement.areiti-management.pf/api/careez", "site": "https://recrutement.areiti-management.pf/recrutements" },
+    { "id": "socredo", "nom": "Banque SOCREDO", "secteur": "prive", "officiel": false, "type": "socredo", "complet": true, "employeur": "Banque SOCREDO", "corps": "#job-offers .typhography-content-03", "url": "https://www.socredo.pf/nous-rejoindre/offres-emploi" },
+    { "id": "polynesie-interim", "nom": "Polynésie Intérim", "secteur": "prive", "officiel": false, "type": "polynesie-interim", "attente": 10, "republie": true, "jours": 60, "url": "https://www.polynesieinterim.com/" },
+    { "id": "pro-interim", "nom": "PRO-Intérim & PROfiles", "secteur": "prive", "officiel": false, "type": "flux-texte", "jours": 90, "exclure": "^pro-int[ée]rim recrute", "url": ["https://www.pro-interim.pf/category/cdi/feed/", "https://www.pro-interim.pf/category/cdd/feed/", "https://www.pro-interim.pf/category/interim/feed/"], "contrats": ["cdi", "cdd", "interim"], "site": "https://www.pro-interim.pf/offres-demploi/" },
+    { "id": "petites-annonces", "nom": "PetitesAnnonces.pf", "secteur": "prive", "officiel": false, "type": "petites-annonces", "jours": 60, "corps": "#det", "fin": "Signaler un souci", "url": ["https://www.petites-annonces.pf/annonces.php?c=28", "https://www.petites-annonces.pf/annonces.php?c=28&p=2", "https://www.petites-annonces.pf/annonces.php?c=28&p=3", "https://www.petites-annonces.pf/annonces.php?c=28&p=4"] }
+  ],
+  "aConsulter": [
+    { "nom": "SEFI, offres d'emploi du Pays", "url": "https://services.sefi.pf/SefiWeb/SefiOffres.nsf/RechercheOffreWeb?OpenForm", "raison": "Le site interdit la lecture automatique (robots.txt). C'est pourtant la première liste d'offres privées : à consulter à part." },
+    { "nom": "TahitiWork", "url": "https://tahitiwork.com/", "raison": "Bloqué par le filtrage du réseau de l'entreprise (Zscaler)." },
+    { "nom": "Puublik", "url": "https://puublik.com/polynesie-francaise/data/jobs", "raison": "Bloqué par le filtrage du réseau de l'entreprise (Zscaler)." },
+    { "nom": "Rejoindre l'éducation nationale (DGEE)", "url": "https://www.education.pf/recherche-dun-emploi-dans-leducation/", "raison": "Les offres sont derrière un compte candidat." },
+    { "nom": "Concours des communes (CGF)", "url": "https://www.cgf.pf/concours", "raison": "Page d'information sans liste datée." },
+    { "nom": "Concours nationaux de l'État", "url": "https://www.polynesie-francaise.gouv.fr/Actualites/Ressources-humaines-et-recrutement/Concours-et-recrutements", "raison": "Écartés : l'affectation peut être hors de Polynésie." },
+    { "nom": "Port autonome de Papeete", "url": "https://www.portdepapeete.pf/a-la-une/annonces/recrutement/", "raison": "Aucune offre affichée lors de la vérification, format inconnu." },
+    { "nom": "Office polynésien de l'habitat", "url": "https://www.oph.pf/offres-d-emploi", "raison": "Aucune offre affichée lors de la vérification, format inconnu." },
+    { "nom": "TEP, transport d'électricité", "url": "https://www.tep.pf/offres-emploi", "raison": "Aucune offre affichée lors de la vérification, format inconnu." },
+    { "nom": "Vodafone Polynésie", "url": "https://www.vodafone.pf/recrutement-vodafone", "raison": "Annonces sans date ni liste exploitable." },
+    { "nom": "Banque de Tahiti", "url": "https://www.recrutement.banque-tahiti.pf/", "raison": "Site en erreur lors de la vérification." },
+    { "nom": "Jooble", "url": "https://fr.jooble.org/emploi/Papeete", "raison": "Le site refuse la lecture automatique (contrôle anti-robot)." },
+    { "nom": "Indeed", "url": "https://fr.indeed.com/Emplois-Tahiti", "raison": "Ses conditions d'utilisation interdisent la lecture automatique." }
+  ]
+}

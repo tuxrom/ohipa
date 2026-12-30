@@ -1,0 +1,3 @@
+donnees/
+*.bak-*
+node_modules/
