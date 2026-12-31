@@ -27,6 +27,8 @@
   <symbol id="i-sortir" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-9 9M17 14.500V19H5V7h4.5"/></symbol>
   <symbol id="i-retour" viewBox="0 0 24 24"><path d="M20 12H4.500M11 5.500 4.500 12l6.500 6.500"/></symbol>
   <symbol id="i-installer" viewBox="0 0 24 24"><path d="M12 4v11M7 10.500l5 5 5-5M4.500 19.500h15"/></symbol>
+  <symbol id="i-profil" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.500 20a7.500 7.500 0 0 1 15 0"/></symbol>
+  <symbol id="i-courriel" viewBox="0 0 24 24"><path d="M3.500 6h17v12.500h-17zM4 6.500l8 6.500 8-6.500"/></symbol>
   <symbol id="i-delai" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></symbol>
 </svg>
 
@@ -41,6 +43,7 @@
     <div class="commandes">
       <button id="installer" class="commande" title="Installer ʻOhipa comme une application" aria-label="Installer ʻOhipa comme une application" hidden><svg class="i" aria-hidden="true"><use href="#i-installer"/></svg><span class="libelle">Installer</span></button>
       <button id="actualiser" class="commande"><svg class="i" aria-hidden="true"><use href="#i-actualiser"/></svg><span id="heure"></span></button>
+      <button id="ouvrir-profil" class="commande" title="Mon profil et mes notifications" aria-label="Mon profil et mes notifications"><svg class="i" aria-hidden="true"><use href="#i-profil"/></svg><span class="libelle">Mon profil</span></button>
       <button id="ouvrir-sources" class="commande"><svg class="i" aria-hidden="true"><use href="#i-sources"/></svg><span class="libelle">Sources</span><span id="pannes" class="pastille" hidden></span></button>
       <button id="theme" class="commande"><svg class="i soleil" aria-hidden="true"><use href="#i-soleil"/></svg><svg class="i lune" aria-hidden="true"><use href="#i-lune"/></svg></button>
     </div>
@@ -65,7 +68,7 @@
     </div>
     <div class="titre-liste">
       <h2 id="nombre"></h2>
-      <select id="tri" aria-label="Trier les offres"><option value="recentes">Plus récentes</option><option value="limite">Date limite proche</option></select>
+      <select id="tri" aria-label="Trier les offres"><option value="recentes">Plus récentes</option><option value="limite">Date limite proche</option><option value="profil">Proches de mon profil</option></select>
       <button id="tout-lu" class="outil" title="Tout marquer comme lu" aria-label="Tout marquer comme lu"><svg class="i" aria-hidden="true"><use href="#i-lu"/></svg></button>
     </div>
     <div id="liste" class="liste"></div>
@@ -87,7 +90,8 @@
           <button id="l-plus" class="outil" aria-label="Agrandir le texte" title="Agrandir le texte">A</button>
         </span>
         <button id="l-garder" class="outil"><svg class="i" aria-hidden="true"><use href="#i-garder"/></svg></button>
-        <a id="l-original" class="bouton principal" target="_blank" rel="noopener noreferrer">Voir sur le site<svg class="i" aria-hidden="true"><use href="#i-sortir"/></svg></a>
+        <a id="l-courriel" class="bouton principal" hidden><svg class="i" aria-hidden="true"><use href="#i-courriel"/></svg><span>Postuler<span class="long"> par e-mail</span></span></a>
+        <a id="l-original" class="bouton principal" target="_blank" rel="noopener noreferrer"><span></span><svg class="i" aria-hidden="true"><use href="#i-sortir"/></svg></a>
       </div>
       <article id="l-article" tabindex="-1" aria-labelledby="l-titre">
         <p id="l-meta" class="meta"></p>
@@ -105,6 +109,22 @@
   <div class="tete"><h2 id="titre-sources">Sources</h2><button id="fermer-sources" class="bouton">Fermer</button></div>
   <p class="aide">Décochez une source pour la masquer.</p>
   <div id="liste-sources"></div>
+</dialog>
+<dialog id="profil" class="sources" aria-labelledby="titre-profil">
+  <div class="tete"><h2 id="titre-profil">Mon profil</h2><button id="fermer-profil" class="bouton">Fermer</button></div>
+  <p class="aide">Le tri « Proches de mon profil » place en tête les offres qui correspondent à ces choix ou à vos mots suivis.</p>
+  <div id="p-criteres" class="criteres"></div>
+  <section class="alertes" aria-labelledby="titre-alertes">
+    <h3 id="titre-alertes">Notifications sur cet appareil</h3>
+    <label class="interrupteur"><input id="a-actif" type="checkbox" role="switch"><span></span>Me prévenir, même quand ʻOhipa est fermé</label>
+    <div id="a-choix" class="a-choix" hidden>
+      <label><input id="a-nouvelles" type="checkbox"> Nouvelles offres pour mon profil et mes mots suivis</label>
+      <label><input id="a-limites" type="checkbox"> Date limite proche d’une offre enregistrée (3 jours avant, puis la veille)</label>
+      <button id="a-essai" class="bouton">Envoyer un essai</button>
+    </div>
+    <p id="a-etat" class="aide" role="status"></p>
+    <p class="aide">Pour vous prévenir, le serveur ʻOhipa garde vos critères, vos mots suivis et la liste de vos offres enregistrées, sans nom ni e-mail. Désactiver les efface.</p>
+  </section>
 </dialog>
 <div id="annonce" class="annonce" role="status" hidden><span></span><button></button></div>
 <noscript>Cette page a besoin de JavaScript.</noscript>

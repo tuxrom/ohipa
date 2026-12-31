@@ -6,6 +6,10 @@ import { readFile } from 'node:fs/promises';
 import { cleLien, jourLocal, lireDate, lireFlux, lireJour, texte } from '../analyse.mjs';
 import { aDesDetails, details, lire, montrer } from '../extracteurs.mjs';
 import { afficher, modifier, rafraichir, reprendre } from '../public/perso.js';
+import { affinite, motifsDe, nettoyerProfil, texteCherche } from '../public/affinite.js';
+import { adresseCandidature, courriel } from '../public/postuler.js';
+import { aAnnoncer, chiffrer, clePublique, creerCles, lireAbonne, noterAnnonce, serviceConnu, signer } from '../notifications.mjs';
+import { createPublicKey, verify } from 'node:crypto';
 import { ARCHIPELS, contrat, CONTRATS, champsDuTexte, domaine, DOMAINES, limite, situer } from '../referentiel.mjs';
 
 test('dates : formats rencontrés, à l’heure de Tahiti', () => {
@@ -186,4 +190,86 @@ test('application installable : fichiers servis et icônes aux bonnes dimensions
   const taille = f => { const o = lireFichier('public' + f); return o.readUInt32BE(16) + 'x' + o.readUInt32BE(20); };
   for (const i of JSON.parse(lireFichier('public/manifeste.webmanifest')).icons) assert.equal(taille(i.src), i.sizes);
   assert.equal(taille('/icone-apple.png'), '180x180');
+});
+
+test('postuler : l’adresse des candidatures, pas une autre', () => {
+  assert.equal(adresseCandidature('Pour postuler\nAdressez votre CV et lettre avant le 17/12/2026 recrutement@socredo.pf\nRetour'), 'recrutement@socredo.pf');
+  assert.equal(adresseCandidature('CV et lettre de motivation à transmettre jusqu’au 08/01/2027 : rh@ispf.pf.'), 'rh@ispf.pf');
+  assert.equal(adresseCandidature('Renseignements : info@mairie.pf. ' + 'x '.repeat(200) + 'Candidature à envoyer à rh@mairie.pf'), 'rh@mairie.pf');
+  assert.equal(adresseCandidature('Pour toute question sur le site : webmestre@exemple.pf'), null);
+  assert.equal(adresseCandidature('Merci de postuler en ligne.'), null);
+  const u = new URL(courriel('rh@ispf.pf', { titre: 'Agent & cadre 100 %', reference: '2026-12', lien: 'https://x.pf/a?b=1&c=2' }));
+  assert.equal(u.pathname, 'rh@ispf.pf');
+  assert.equal(u.searchParams.get('subject'), 'Candidature : Agent & cadre 100 % (réf. 2026-12)');
+  assert.match(u.searchParams.get('body'), /https:\/\/x\.pf\/a\?b=1&c=2\r\n/);
+});
+
+const offre = (cle, plus) => ({ cle, titre: 'Infirmier', employeur: 'CHPF', source: 's', domaine: 'sante', contrat: null, iles: ['Tahiti'], communes: [], archipels: ['Îles du Vent'], resume: '', limite: null, ts: 1000, vu: 1000, ...plus });
+
+test('profil : ce que l’offre ne dit pas ne l’écarte pas', () => {
+  const p = nettoyerProfil({ domaines: ['sante'], lieux: ['Îles du Vent/Tahiti', 'Marquises'], contrats: ['cdi'], intrus: 1 });
+  assert.deepEqual(Object.keys(p), ['domaines', 'lieux', 'contrats']);
+  assert.equal(affinite(offre('a'), p), 2);
+  assert.equal(affinite(offre('a', { contrat: 'cdd' }), p), 1);
+  assert.equal(affinite(offre('a', { domaine: 'btp' }), p), 1);
+  assert.equal(affinite(offre('a', { iles: [] }), p), 2);                                      // « Îles du Vent » sans plus : peut-être Tahiti
+  assert.equal(affinite(offre('a', { iles: [], archipels: ['Australes'] }), p), 1);
+  assert.equal(affinite(offre('a', { iles: ['Nuku Hiva'], archipels: ['Marquises'] }), p), 2);
+  assert.equal(affinite(offre('a', { domaine: 'btp', iles: ['Rapa'], archipels: ['Australes'] }), p), 0);
+  assert.equal(affinite(offre('a'), nettoyerProfil(null)), 0);
+  // chaque lieu proposé existe dans le référentiel
+  assert.ok(ARCHIPELS.every(([a, iles]) => !a.includes('/') && iles.every(i => !i.includes('/'))));
+  const [m] = motifsDe(['compta']);
+  assert.ok(m.re.test(texteCherche(offre('a', { titre: 'Aide-Comptable' }), new Map(), new Map())));
+});
+
+test('notifications : chiffrement et signature conformes aux RFC 8291 et 8292', () => {
+  const o = s => Buffer.from(s, 'base64url');
+  const m = chiffrer('When I grow up, I want to be a watermelon', { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' },
+    { ephemere: o('yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw'), sel: o('DGv6ra1nlYgDCS1FRnbzlw') });
+  assert.equal(m.toString('base64url'), 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+  const cles = creerCles(), [, t, k] = /^vapid t=(.+), k=(.+)$/.exec(signer('https://fcm.googleapis.com/fcm/send/x', cles, 'https://exemple.pf'));
+  assert.equal(k, clePublique(cles));
+  assert.equal(o(k).length, 65);
+  const [tete, corps, signature] = t.split('.');
+  assert.ok(verify('sha256', Buffer.from(tete + '.' + corps), { key: createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: cles.x, y: cles.y }, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, o(signature)));
+  assert.equal(JSON.parse(o(corps)).aud, 'https://fcm.googleapis.com');
+});
+
+const demande = plus => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: clePublique(creerCles()), auth: Buffer.alloc(16).toString('base64url'), ...plus });
+
+test('abonnements : seuls les vrais services de notification', () => {
+  for (const u of ['https://fcm.googleapis.com/fcm/send/a', 'https://updates.push.services.mozilla.com/wpush/v2/a', 'https://wns2-par02p.notify.windows.com/w/?token=a', 'https://web.push.apple.com/a']) assert.ok(serviceConnu(u), u);
+  for (const u of ['http://fcm.googleapis.com/a', 'https://localhost/a', 'https://fcm.googleapis.com.exemple.pf/a', 'https://xnotify.windows.com/a', 'https://fcm.googleapis.com:8080/a', 'https://a@fcm.googleapis.com/', null]) assert.ok(!serviceConnu(u), String(u));
+  assert.equal(lireAbonne(demande({ auth: 'x' })), null);
+  assert.equal(lireAbonne(null), null);
+  const a = lireAbonne(demande({ mots: ['a', 3, 'x'.repeat(99)] }), undefined, 50);
+  assert.deepEqual([a.mots, a.depuis], [['a'], 50]);
+  assert.equal(lireAbonne(demande(), { ...a, depuis: 7 }).depuis, 7);   // changer ses critères ne refait pas annoncer le passé
+});
+
+test('notifications : rien en double, rien de vieux, rien de clos', () => {
+  const T = 1_800_000_000_000, H = 3600_000, contexte = { jour: '2027-01-15', contrats: new Map(), sources: new Map(), maintenant: T };
+  const a = lireAbonne(demande({ profil: { domaines: ['sante'] }, mots: ['plombier'], masquees: ['cachee'], gardees: ['g'] }), undefined, T - 10 * H);
+  const neuve = { ts: T - H, vu: T - H };
+  const offres = [offre('n', neuve), offre('mot', { ...neuve, domaine: 'btp', titre: 'Plombier' }), offre('ailleurs', { ...neuve, domaine: 'btp' }), offre('vieille', { ts: T - 40 * 24 * H, vu: T - H }),
+    offre('connue', { ts: T - 11 * H, vu: T - 11 * H }), offre('close', { ...neuve, limite: '2027-01-14' }), offre('retiree', { ...neuve, retiree: 1 }), offre('masquee', { ...neuve, source: 'cachee' })];
+  const [r, ...reste] = aAnnoncer(a, offres, contexte);
+  assert.equal(reste.length, 0);
+  assert.equal(r.message.titre, '2 nouvelles offres pour vous');
+  assert.equal(r.message.texte, 'Infirmier\nPlombier');
+  noterAnnonce(a, r.suite);
+  assert.equal(aAnnoncer(a, offres, { ...contexte, maintenant: T + 4 * H }).length, 0);
+  const apres = [...offres, offre('p', { ts: T, vu: T })];
+  assert.equal(aAnnoncer(a, apres, { ...contexte, maintenant: T + H }).length, 0);              // moins de trois heures après
+  assert.deepEqual(aAnnoncer(a, apres, { ...contexte, maintenant: T + 4 * H }).map(x => x.message.cle), ['p']);
+
+  const g = limite => [offre('g', { limite })], rappels = (l, jour) => { const x = aAnnoncer(a, g(l), { ...contexte, jour }); x.forEach(y => noterAnnonce(a, y.suite)); return x.map(y => y.message.titre); };
+  assert.deepEqual(rappels('2027-01-20', '2027-01-15'), []);
+  assert.deepEqual(rappels('2027-01-20', '2027-01-17'), ['Candidature à envoyer dans 3 jours']);
+  assert.deepEqual(rappels('2027-01-20', '2027-01-18'), []);
+  assert.deepEqual(rappels('2027-01-20', '2027-01-19'), ['Candidature à envoyer demain']);
+  assert.deepEqual(rappels('2027-01-20', '2027-01-20'), []);
+  assert.deepEqual(rappels('2027-01-22', '2027-01-20'), ['Candidature à envoyer dans 2 jours']);  // date repoussée
+  assert.deepEqual(rappels('2027-01-22', '2027-01-23'), []);
 });

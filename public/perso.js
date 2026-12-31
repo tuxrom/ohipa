@@ -1,4 +1,4 @@
-// Offres enregistrées et mots suivis : gardés dans le navigateur de chacun, jamais envoyés au serveur.
+// Offres enregistrées et mots suivis : gardés dans le navigateur de chacun. Le serveur n'en reçoit les critères que si l'on active les notifications (alertes.js).
 
 const propre = p => ({ favoris: Array.isArray(p?.favoris) ? p.favoris.filter(f => f?.cle && f.lien) : [], mots: Array.isArray(p?.mots) ? p.mots.filter(m => typeof m === 'string') : [] });
 const nettoyerMots = mots => [...new Set(mots.map(m => m.trim().slice(0, 60)).filter(Boolean))].slice(0, 50);

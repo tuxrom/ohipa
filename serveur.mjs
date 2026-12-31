@@ -7,6 +7,7 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import { abreger, cleLien, FUSEAU, jourLocal, lireDate, lireJour } from './analyse.mjs';
 import { aDesDetails, details, lire, montrer } from './extracteurs.mjs';
+import { aAnnoncer, clePublique, creerCles, lireAbonne, noterAnnonce, pousser } from './notifications.mjs';
 import { ARCHIPELS, contrat, CONTRATS, domaine, DOMAINES, situer } from './referentiel.mjs';
 
 const [vMaj, vMin] = process.versions.node.split('.').map(Number);
@@ -33,6 +34,8 @@ const TAILLE_MAX = 25_000_000;
 const PAGE_VALABLE = 60 * 60_000; // durée de vie d'une page lue
 const MEMOIRE_PAGES = 60_000_000; // caractères gardés au total
 const PREPARATIONS = 3;           // pages lues d'avance en même temps
+const ABONNES_MAX = 5000;
+const NUIT = [20, 7];             // heures de Tahiti entre lesquelles aucune notification ne part
 
 const ici = f => new URL(f, import.meta.url);
 const SECTEURS = [['pays', 'Pays'], ['communes', 'Communes'], ['etat', 'État'], ['prive', 'Privé']];
@@ -275,7 +278,8 @@ function actualiser() {
     const ok = [...etats.values()].filter(e => e.ok).length;
     console.log(`${new Date(maj).toLocaleTimeString('fr-FR', { timeZone: FUSEAU })}  ${offres.size} offres, ${ok}/${sources.length} sources à jour`);
     await archiver();
-    completer().catch(e => console.warn('Compléments non lus :', e.message)); // en arrière-plan, sans retenir l'affichage
+    // En arrière-plan, sans retenir l'affichage. Les notifications attendent les compléments : lieu et date limite en viennent parfois.
+    completer().catch(e => console.warn('Compléments non lus :', e.message)).then(notifier).catch(e => console.warn('Notifications non envoyées :', e.message));
   })().finally(() => { enCours = null; version++; });
 }
 
@@ -317,6 +321,70 @@ async function completer() {
 }
 function noter(cle, champs) { const o = offres.get(cle); if (o) { Object.assign(o, champs); version++; } }
 const completerAvec = (o, html) => { const s = parId.get(o.source); if (s && aDesDetails(s.type)) noter(o.cle, { detail: details(s.type, html), detailLe: Date.now(), essais: 0 }); };
+
+// ---------------------------------------------------------------- notifications
+
+const lireDonnees = nom => readFile(ici(`./donnees/${nom}.json`), 'utf8').then(JSON.parse).catch(async e => {
+  if (e.code === 'ENOENT') return;
+  const copie = `./donnees/${nom}.json.corrompu-${Date.now()}`;
+  await rename(ici(`./donnees/${nom}.json`), ici(copie)).catch(() => {});
+  console.warn(`donnees/${nom}.json est illisible (${e.message}), mis de côté dans ${copie.slice(2)} : les appareils se réabonneront à leur prochaine visite.`);
+});
+// Un abonné n'a ni nom ni e-mail : l'adresse donnée par son navigateur, ses critères, et ce qui lui a déjà été annoncé.
+const abonnes = new Map((await lireDonnees('abonnes') ?? []).map(a => [a.endpoint, a]));
+let clesPush = await lireDonnees('cles-push');
+if (!clesPush) await enregistrer('cles-push', clesPush = creerCles()).catch(e => console.warn('Clés de notification non enregistrées :', e.message));
+const garderAbonnes = () => enregistrer('abonnes', [...abonnes.values()]);
+const CONTACT = `https://${process.env.HOTES_AUTORISES?.split(',')[0].trim() || 'localhost'}`;   // demandé par la norme, pour joindre l'exploitant
+const heureLocale = new Intl.DateTimeFormat('fr-FR', { timeZone: FUSEAU, hour: 'numeric', hourCycle: 'h23' });
+
+let tournee = false;
+async function notifier() {
+  const heure = parseInt(heureLocale.format(Date.now()), 10);
+  if (tournee || !abonnes.size || heure >= NUIT[0] || heure < NUIT[1]) return;
+  tournee = true;
+  try {
+    const contexte = { jour: jourLocal(Date.now()), contrats: new Map(CONTRATS), sources: new Map(sources.map(s => [s.id, s.nom])) };
+    const liste = [...offres.values()].map(montrer), file = [...abonnes.keys()];
+    let envoyees = 0;
+    await Promise.all(Array.from({ length: SIMULTANES }, async () => {
+      for (let cle; (cle = file.shift());) {
+        try {
+          for (const { message, suite } of aAnnoncer(abonnes.get(cle), liste, contexte)) {
+            if (!await pousser(abonnes.get(cle), message, clesPush, CONTACT)) { abonnes.delete(cle); break; }
+            envoyees++;
+            if (!abonnes.has(cle)) break;                 // désabonné pendant l'envoi
+            noterAnnonce(abonnes.get(cle), suite);        // relu ici : ses critères ont pu changer pendant l'envoi
+          }
+        } catch (e) { console.warn('Notification non envoyée, nouvel essai au prochain tour :', expliquer(e)); }
+      }
+    }));
+    await garderAbonnes();
+    if (envoyees) console.log(`${envoyees} notification${envoyees > 1 ? 's' : ''} envoyée${envoyees > 1 ? 's' : ''}`);
+  } finally { tournee = false; }
+}
+
+/** Réponse à la page : [code, contenu]. */
+async function abonner(d) {
+  const ancien = abonnes.get(d?.endpoint), a = lireAbonne(d, ancien);
+  if (!a) return [400, { erreur: 'ce navigateur utilise un service de notification inconnu' }];
+  if (!ancien && abonnes.size >= ABONNES_MAX) return [503, { erreur: 'trop d’abonnés sur ce serveur' }];
+  abonnes.set(a.endpoint, a);
+  await garderAbonnes();
+  return [200, {}];
+}
+async function essayer(d) {
+  const a = abonnes.get(d?.endpoint);
+  if (!a) return [404, { erreur: 'abonnement inconnu' }];
+  if (Date.now() - a.essai < 10_000) return [429, { erreur: 'un essai vient de partir' }];
+  a.essai = Date.now();
+  try {
+    if (await pousser(a, { titre: 'ʻOhipa peut vous prévenir', texte: 'Les notifications fonctionnent sur cet appareil.', sujet: 'essai' }, clesPush, CONTACT)) return [200, {}];
+    abonnes.delete(a.endpoint);
+    await garderAbonnes();
+    return [410, { erreur: 'abonnement expiré' }];
+  } catch (e) { return [502, { erreur: expliquer(e) }]; }
+}
 
 // ---------------------------------------------------------------- lecture d'une offre
 
@@ -396,10 +464,10 @@ async function telechargerDocument(o) {
   return octets;
 }
 
-async function corpsJson(req) {
+async function corpsJson(req, max = 20_000) {
   const morceaux = [];
   let total = 0;
-  for await (const m of req) { if ((total += m.length) > 20_000) throw new Error('requête trop longue'); morceaux.push(m); }
+  for await (const m of req) { if ((total += m.length) > max) throw new Error('requête trop longue'); morceaux.push(m); }
   return JSON.parse(Buffer.concat(morceaux).toString('utf8'));
 }
 
@@ -407,6 +475,7 @@ async function corpsJson(req) {
 
 const FICHIERS = { '/': ['index.html', 'text/html'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/style.css': ['style.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'], '/lecture.js': ['lecture.js', 'text/javascript'], '/theme.js': ['theme.js', 'text/javascript'], '/perso.js': ['perso.js', 'text/javascript'],
+  '/affinite.js': ['affinite.js', 'text/javascript'], '/postuler.js': ['postuler.js', 'text/javascript'], '/alertes.js': ['alertes.js', 'text/javascript'],
   '/hors-ligne.js': ['hors-ligne.js', 'text/javascript'], '/manifeste.webmanifest': ['manifeste.webmanifest', 'application/manifest+json'],
   ...Object.fromEntries(['192', '512', 'apple', 'masquable'].map(n => [`/icone-${n}.png`, [`icone-${n}.png`, 'image/png']])) };
 // En conteneur derrière un proxy : HOTES_AUTORISES=ohipa.exemple.fr (séparés par des virgules).
@@ -434,7 +503,11 @@ const serveur = createServer(async (req, res) => {
       preparer(cles.slice(0, 30), urgent === true);
       return json(202, {});
     }
+    if (req.method === 'PUT' && chemin === '/api/abonnement') return json(...await abonner(await corpsJson(req, 150_000)));
+    if (req.method === 'DELETE' && chemin === '/api/abonnement') { if (abonnes.delete((await corpsJson(req)).endpoint)) await garderAbonnes(); return json(200, {}); }
+    if (req.method === 'POST' && chemin === '/api/essai') return json(...await essayer(await corpsJson(req)));
     if (req.method !== 'GET') return envoyer(405, 'text/plain', 'Méthode refusée');
+    if (chemin === '/api/cle-push') return json(200, { cle: clePublique(clesPush) });
     if (chemin === '/api/lecture' || chemin === '/api/document') {
       const o = trouver(searchParams.get('cle'));
       if (!o) return json(404, { erreur: 'elle n’existe plus dans ʻOhipa' });

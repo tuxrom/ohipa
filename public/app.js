@@ -1,5 +1,8 @@
 import { extraire } from './lecture.js';
 import { afficher, modifier, rafraichir, reprendre } from './perso.js';
+import { affinite, motifsDe, nettoyerProfil, profilVide, simplifier, texteCherche } from './affinite.js';
+import { activer, desactiver, empechement, essayer } from './alertes.js';
+import { adresseCandidature, courriel } from './postuler.js';
 
 const $ = s => document.querySelector(s);
 const PAR_PAGE = 60;
@@ -14,7 +17,7 @@ const reglages = { vue: 'toutes', domaine: '', lieu: '', contrat: '', nonLues: f
 const repere = lireStock('ohipa.visite', null) ?? Date.now(); // ce qui arrive après est « nouveau »
 const lues = new Set(lireStock('ohipa.lues', []));
 let recherche = '', motsCherches = [], donnees = null, affichees = PAR_PAGE, relance = 0;
-let sources = new Map(), domaines = new Map(), contrats = new Map(), secteurs = new Map(), motifs = [];
+let sources = new Map(), nomsSources = new Map(), domaines = new Map(), contrats = new Map(), secteurs = new Map(), motifs = [];
 let ordre = [];        // offres de la liste affichée, pour passer de l'une à l'autre
 let ouverte = null;    // offre affichée à droite
 
@@ -33,7 +36,6 @@ function icone(nom) {
 }
 const nb = n => n.toLocaleString('fr-FR');
 const pluriel = (n, mot) => `${nb(n)} ${mot}${n > 1 ? 's' : ''}`;
-const simplifier = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’ʻ‘']/g, "'").toLowerCase();
 const estNouvelle = o => o.vu > repere && !lues.has(o.cle);
 const garderLues = () => ecrireStock('ohipa.lues', [...lues].slice(-6000));
 
@@ -60,7 +62,7 @@ const estGardee = o => donnees.perso.favoris.some(f => f.cle === o.cle);
 // Tout ce qui se cherche dans une offre, calculé une fois par chargement.
 const plats = new WeakMap();
 function plat(o) {
-  if (!plats.has(o)) plats.set(o, simplifier([o.titre, o.employeur, o.metier, o.reference, o.poste, ...o.communes, ...o.iles, ...o.archipels, contrats.get(o.contrat), sources.get(o.source)?.nom, o.resume].filter(Boolean).join(' ')));
+  if (!plats.has(o)) plats.set(o, texteCherche(o, contrats, nomsSources));
   return plats.get(o);
 }
 const motsDe = o => motifs.filter(m => m.re.test(plat(o))).map(m => m.mot);
@@ -99,6 +101,7 @@ function regler(modif) {
   ecrireStock('ohipa.reglages', reglages);
   affichees = PAR_PAGE;
   dessiner({ haut: true });
+  if (modif.masquees) synchroniser();
 }
 
 /** Message bref en bas de l'écran, avec une action facultative. duree 0 : reste affiché. */
@@ -137,6 +140,7 @@ function redessinerPerso() {
   montrerPerso();
   dessiner();
   if (ouverte) dessinerGarder();
+  synchroniser();
 }
 function modifierPerso(m) {
   if (!ecrireStock('ohipa.perso', modifier(lirePerso(), m))) { annoncer('Modification non enregistrée : ce navigateur refuse de garder des données.'); return false; }
@@ -151,7 +155,7 @@ function basculerGarde(o) {
   annoncer(garde ? 'Offre retirée des enregistrées' : 'Offre enregistrée', { action: 'Annuler', faire: () => modifierPerso(garde ? { ajouter: o } : { retirer: o.cle }) });
 }
 function preparerMots() {
-  motifs = donnees.perso.mots.map(mot => ({ mot, re: new RegExp(`(^|[^a-z0-9])${simplifier(mot).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }));
+  motifs = motifsDe(donnees.perso.mots);
 }
 
 // ---------------------------------------------------------------- lecture d'avance
@@ -223,14 +227,15 @@ function carte(o) {
 }
 
 function remplir(zone, liste) {
-  const parLimite = reglages.tri === 'limite';
+  const tri = triActif(), parLimite = tri === 'limite';
+  const groupes = ['Autres offres', 'Correspondent en partie à votre profil', 'Correspondent à votre profil'];
   let groupe = null, ol;
   for (const o of liste.slice(0, affichees)) {
-    const g = parLimite ? o.limite ?? '' : fJour.format(o.ts);
+    const g = tri === 'profil' ? rangProfil(o) : parLimite ? o.limite ?? '' : fJour.format(o.ts);
     if (g !== groupe) {
       groupe = g;
       const n = parLimite && g ? reste(o) : 0;
-      zone.append(el('p', { className: 'jour' }, !parLimite ? nomJour(o.ts) : !g ? 'Date limite non précisée' : `Jusqu’au ${jourEcrit(g)}${n >= 0 && n <= 31 ? `, ${delai(n)}` : ''}`), ol = el('ol'));
+      zone.append(el('p', { className: 'jour' }, tri === 'profil' ? groupes[g] : !parLimite ? nomJour(o.ts) : !g ? 'Date limite non précisée' : `Jusqu’au ${jourEcrit(g)}${n >= 0 && n <= 31 ? `, ${delai(n)}` : ''}`), ol = el('ol'));
     }
     ol.append(carte(o));
   }
@@ -256,7 +261,12 @@ const TRIS = {
   recentes: (a, b) => b.ts - a.ts || b.vu - a.vu,
   // D'abord les dates à venir, de la plus proche à la plus lointaine, puis les offres sans date, puis les closes.
   limite: (a, b) => rangLimite(a) - rangLimite(b) || (a.limite ?? '').localeCompare(b.limite ?? '') || b.ts - a.ts,
+  profil: (a, b) => rangProfil(b) - rangProfil(a) || TRIS.recentes(a, b),
 };
+/** Un mot suivi vaut une correspondance : c'est aussi ce que les notifications annoncent. */
+const rangProfil = o => motsDe(o).length ? 2 : affinite(o, profil);
+const sansProfil = () => profilVide(profil) && !motifs.length;
+const triActif = () => reglages.tri === 'profil' && sansProfil() ? 'recentes' : reglages.tri;
 const rangLimite = o => estClose(o) ? 2 : o.limite ? 0 : 1;
 
 const filtresActifs = () => !!(reglages.domaine || reglages.lieu || reglages.contrat || reglages.nonLues || recherche);
@@ -343,7 +353,7 @@ function dessinerSelects(base) {
 function dessiner({ haut = false } = {}) {
   if (!donnees) return;
   const { vue } = reglages, base = listeDeBase(vue);
-  const liste = (vue === 'gardees' ? base : filtrer(base)).toSorted(TRIS[reglages.tri]);
+  const liste = (vue === 'gardees' ? base : filtrer(base)).toSorted(TRIS[triActif()]);
   dessinerVues(vue);
   $('#filtres').hidden = vue === 'gardees';
   // Une liste déroulante ouverte ne doit pas être reconstruite sous la souris.
@@ -399,7 +409,25 @@ function situerDansListe() {
   return i;
 }
 
+/** Boutons du haut : l'e-mail quand l'annonce donne une adresse de candidature, sinon le site. */
+let adresse = null;
+function dessinerActions(o) {
+  const close = estClose(o), parMail = adresse && !close, site = $('#l-original'), mail = $('#l-courriel');
+  mail.hidden = !parMail;
+  if (parMail) { mail.href = courriel(adresse, o); mail.title = `Écrire à ${adresse}`; }
+  site.href = o.lien;
+  site.classList.toggle('principal', !parMail);
+  site.classList.toggle('second', !!parMail);
+  site.firstElementChild.textContent = estPdf(o) ? 'Ouvrir la fiche' : close || parMail ? 'Voir sur le site' : 'Postuler sur le site';
+  site.ariaLabel = site.title = site.firstElementChild.textContent;
+}
+const estPdf = o => /\.pdf$/i.test(new URL(o.lien).pathname);
+async function copierAdresse() {
+  try { await navigator.clipboard.writeText(adresse); annoncer('Adresse copiée'); } catch { annoncer('Copie refusée par le navigateur'); }
+}
+
 function dessinerFiche(o) {
+  dessinerActions(o);
   const s = sources.get(o.source), n = reste(o);
   $('#l-meta').replaceChildren(etiquetteSecteur(o), el('span', {}, `${s?.nom ?? o.source} · ${s?.officiel ? 'source officielle' : 'site privé'}`));
   $('#l-titre').textContent = o.titre;
@@ -410,7 +438,8 @@ function dessinerFiche(o) {
   const lieu = o.archipels.length && [lieuDe(o), ...o.communes.length && o.iles.includes('Tahiti') ? ['Tahiti'] : [], ...o.iles.length && !o.archipels.includes('Îles du Vent') ? o.archipels : []].join(', ');
   const champs = [['Employeur', o.employeur], ['Lieu', lieu], ['Contrat', contrats.get(o.contrat)],
     ['Date limite', o.limite ? el('span', { className: n >= 0 && n <= PROCHE ? 'proche' : '' }, `${jourEcrit(o.limite)}${n >= 0 ? `, ${delai(n)}` : ''}`) : el('span', { className: 'absent' }, 'Non précisée par la source')],
-    ['Poste vacant le', o.vacance && jourEcrit(o.vacance)], [o.secteur === 'communes' ? 'Spécialité' : 'Métier', o.metier && simplifier(o.metier) !== simplifier(o.titre) && o.metier], ['Catégorie', o.categorie], ['Référence', o.reference], ['N° de poste', o.poste]];
+    ['Poste vacant le', o.vacance && jourEcrit(o.vacance)], [o.secteur === 'communes' ? 'Spécialité' : 'Métier', o.metier && simplifier(o.metier) !== simplifier(o.titre) && o.metier], ['Catégorie', o.categorie], ['Référence', o.reference], ['N° de poste', o.poste],
+    ['Candidature par e-mail', adresse && !estClose(o) && el('button', { className: 'copier', title: 'Copier l’adresse', onclick: copierAdresse }, adresse)]];
   $('#l-champs').replaceChildren(...champs.filter(c => c[1]).map(([nom, v]) => el('div', {}, el('dt', {}, nom), el('dd', {}, v))));
 }
 
@@ -423,8 +452,8 @@ function ouvrir(o) {
   $('#accueil').hidden = true;
   $('#fiche').hidden = false;
   document.body.classList.add('lecture');
+  adresse = adresseCandidature(o.resume ?? '');
   dessinerFiche(o);
-  $('#l-original').href = o.lien;
   dessinerGarder();
   const i = situerDansListe();
   if (i >= affichees) { affichees = i + PAR_PAGE; dessiner(); }
@@ -455,6 +484,13 @@ function resserrer(contenu) {
   return contenu;
 }
 
+/** Le texte avec une coupure entre les blocs : « rh@exemple.pf » ne doit pas se coller à la ligne suivante. */
+function texteLignes(contenu) {
+  const copie = contenu.cloneNode(true);
+  for (const e of copie.querySelectorAll('br, p, li, h2, h3, td, th, div, blockquote')) e.after('\n');
+  return copie.textContent;
+}
+
 async function lireFiche(o) {
   const r = await fetch(`/api/document?cle=${encodeURIComponent(o.cle)}`);
   if (!r.ok) throw Object.assign(new Error((await r.json()).erreur), { site: true });
@@ -462,24 +498,25 @@ async function lireFiche(o) {
 }
 
 async function chargerTexte(o) {
-  const corps = $('#l-corps'), adresse = `/api/lecture?cle=${encodeURIComponent(o.cle)}`;
+  const corps = $('#l-corps'), chemin = `/api/lecture?cle=${encodeURIComponent(o.cle)}`;
   oublierPdf();
   corps.replaceChildren(...[o.resume && el('p', {}, o.resume), el('div', { className: 'squelette', role: 'status', ariaLabel: 'Chargement de l’offre' }, ...Array.from({ length: 7 }, () => el('i')))].filter(Boolean));
-  const indisponible = erreur => [avis(`Offre complète indisponible : ${erreur}. Ouvrez-la avec « Voir sur le site ».`), o.resume && el('p', {}, o.resume),
+  const indisponible = erreur => [avis(`Offre complète indisponible : ${erreur}. Ouvrez-la sur le site avec le bouton en haut.`), o.resume && el('p', {}, o.resume),
     !/refuse|n’existe plus|pas un PDF/.test(erreur) && el('button', { className: 'bouton', onclick: () => chargerTexte(o) }, 'Réessayer')];
   let noeuds, pdf = null;
   try {
-    const page = /\.pdf$/i.test(new URL(o.lien).pathname) ? { document: true } : await fetch(adresse).then(r => r.json());
+    const page = estPdf(o) ? { document: true } : await fetch(chemin).then(r => r.json());
     if (page.document) {
       try { pdf = await lireFiche(o); } catch (e) { if (!e.site) throw e; noeuds = indisponible(e.message); }
     } else if (page.erreur) noeuds = indisponible(page.erreur);
-    else if (page.sansTexte) noeuds = [o.resume && el('p', {}, o.resume), avis('Cette source ne donne qu’un extrait. Le texte complet est chez l’employeur ou son partenaire : passez par « Voir sur le site ».')];
+    else if (page.sansTexte) noeuds = [o.resume && el('p', {}, o.resume), avis('Cette source ne donne qu’un extrait. Le texte complet est chez l’employeur ou son partenaire : passez par le bouton en haut.')];
     else {
       const { contenu, longueur, controle } = extraire(page, o.titre);
-      noeuds = controle ? [avis('Ce site demande une vérification humaine avant de montrer le texte. Ouvrez l’offre avec « Voir sur le site ».'), o.resume && el('p', {}, o.resume)]
-        : longueur < 40 ? [avis('La page ne contient pas de texte lisible ici. Ouvrez-la avec « Voir sur le site ».'), o.resume && el('p', {}, o.resume), ...contenu.childNodes] : [...resserrer(contenu).childNodes];
+      if (ouverte === o) adresse = adresseCandidature(texteLignes(contenu)) ?? adresse;
+      noeuds = controle ? [avis('Ce site demande une vérification humaine avant de montrer le texte. Ouvrez l’offre sur le site avec le bouton en haut.'), o.resume && el('p', {}, o.resume)]
+        : longueur < 40 ? [avis('La page ne contient pas de texte lisible ici. Ouvrez-la sur le site avec le bouton en haut.'), o.resume && el('p', {}, o.resume), ...contenu.childNodes] : [...resserrer(contenu).childNodes];
       // La page donne parfois ce que la liste ne disait pas : date limite, lieu, contrat.
-      if (page.offre && ouverte === o) dessinerFiche(page.offre);
+      if (ouverte === o) dessinerFiche(page.offre ?? o);
     }
   } catch { noeuds = [avis(`${COUPURE} Le texte de cette offre n’est pas gardé sur cet appareil.`), o.resume && el('p', {}, o.resume)]; }
   if (ouverte !== o) return; // une autre offre a été ouverte entre-temps
@@ -556,6 +593,108 @@ function dessinerSources() {
   ...donnees.aConsulter.map(s => el('div', { className: 'source ailleurs' }, el('span', {}, s.nom, el('small', {}, s.raison)), site('Ouvrir le site', s.url))));
 }
 
+// ---------------------------------------------------------------- profil et notifications
+
+let profil = nettoyerProfil(lireStock('ohipa.profil', {}));
+const alertes = { actif: false, nouvelles: true, limites: true, ...lireStock('ohipa.alertes', {}) };
+
+function changerProfil(modif) {
+  profil = nettoyerProfil({ ...profil, ...modif });
+  ecrireStock('ohipa.profil', profil);
+  if (!sansProfil()) reglages.tri = 'profil';   // choisir ses critères, c'est vouloir les voir à l'œuvre
+  regler({});
+  dessinerProfil();
+  synchroniser();
+}
+const basculer = (liste, v) => liste.includes(v) ? liste.filter(x => x !== v) : [...liste, v];
+
+function dessinerProfil() {
+  const actif = document.activeElement?.dataset.choix;
+  const choix = (cle, valeurs) => el('div', { className: 'puces choisir' }, ...valeurs.map(([v, nom]) => {
+    const b = el('button', { ariaPressed: String(profil[cle].includes(v)), onclick: () => changerProfil({ [cle]: basculer(profil[cle], v) }) }, nom);
+    b.dataset.choix = `${cle} ${v}`;
+    return b;
+  }));
+  const nomLieu = l => l.split('/')[1] ?? `${l} : tout`;
+  const ajout = el('select', { ariaLabel: 'Ajouter un lieu', onchange: e => changerProfil({ lieux: [...profil.lieux, e.target.value] }) }, el('option', { value: '' }, 'Ajouter une île ou un archipel'),
+    ...donnees.archipels.map(([a, iles]) => el('optgroup', { label: a }, ...[a, ...iles.map(i => `${a}/${i}`)].filter(l => !profil.lieux.includes(l)).map(l => el('option', { value: l }, nomLieu(l))))));
+  ajout.dataset.choix = 'lieu';
+  $('#p-criteres').replaceChildren(el('h3', {}, 'Métiers'), choix('domaines', donnees.domaines),
+    el('h3', {}, 'Lieux'), ajout, profil.lieux.length > 0 && choix('lieux', profil.lieux.map(l => [l, `${nomLieu(l)} ×`])) || '',
+    el('h3', {}, 'Contrats'), choix('contrats', donnees.contrats));
+  if (actif) [...document.querySelectorAll('#p-criteres [data-choix]')].find(e => e.dataset.choix === actif)?.focus();
+}
+
+const criteres = () => ({ nouvelles: alertes.nouvelles, limites: alertes.limites, mots: donnees.perso.mots, profil, masquees: reglages.masquees, gardees: donnees.perso.favoris.filter(o => !estClose(o)).map(o => o.cle) });
+
+function dessinerAlertes(message) {
+  const non = empechement();
+  $('#a-actif').checked = alertes.actif && !non;
+  $('#a-actif').disabled = !!non;
+  $('#a-choix').hidden = !alertes.actif || !!non;
+  $('#a-nouvelles').checked = alertes.nouvelles;
+  $('#a-limites').checked = alertes.limites;
+  $('#a-etat').textContent = message ?? (non || !alertes.actif ? non
+    : alertes.nouvelles && sansProfil() ? 'Choisissez un métier, un lieu ou un contrat, ou suivez un mot : sans cela, aucune nouvelle offre ne sera annoncée.'
+    : `Envoyées entre 7 h et 20 h, heure de Tahiti.${LOCAL ? ' « Lancer Ohipa » doit tourner sur ce poste.' : ''}`);
+}
+function reglerAlertes(modif, message) {
+  Object.assign(alertes, modif);
+  ecrireStock('ohipa.alertes', alertes);
+  dessinerAlertes(message);
+}
+async function basculerAlertes(e) {
+  const veut = e.target.checked;
+  e.target.disabled = true;
+  try {
+    if (veut) await activer(criteres()); else await desactiver();
+    reglerAlertes({ actif: veut });
+  } catch (x) { console.warn(x); dessinerAlertes(empechement() || `Notifications ${veut ? 'non activées' : 'toujours actives'} : ${x.message}.`); }
+}
+
+/** Tient le serveur au courant des critères, un peu après le dernier changement. */
+let attenteSynchro = 0, dernierEnvoi = '';
+function synchroniser() {
+  if (!alertes.actif || empechement() || Notification.permission !== 'granted') return;
+  clearTimeout(attenteSynchro);
+  attenteSynchro = setTimeout(async () => {
+    const c = criteres(), envoi = JSON.stringify(c);
+    if (envoi === dernierEnvoi) return;
+    try { await activer(c); dernierEnvoi = envoi; } catch (e) { console.warn('Critères de notification non transmis :', e.message); }
+  }, 1500);
+}
+
+function ouvrirProfil() {
+  if (!donnees) return;
+  dessinerProfil();
+  dessinerAlertes();
+  $('#profil').showModal();
+}
+$('#ouvrir-profil').onclick = ouvrirProfil;
+$('#fermer-profil').onclick = () => $('#profil').close();
+$('#profil').addEventListener('close', () => { if (reglages.tri === 'profil' && sansProfil()) regler({ tri: 'recentes' }); });
+$('#a-actif').onchange = basculerAlertes;
+$('#a-nouvelles').onchange = e => { reglerAlertes({ nouvelles: e.target.checked }); synchroniser(); };
+$('#a-limites').onchange = e => { reglerAlertes({ limites: e.target.checked }); synchroniser(); };
+$('#a-essai').onclick = async () => {
+  try { await essayer(); dessinerAlertes('Essai envoyé : il s’affiche d’ici une minute.'); } catch (e) { dessinerAlertes(`Essai non envoyé : ${e.message}.`); }
+};
+
+/** Suite d'un clic sur une notification. */
+function suivreNotification({ cle, sujet }) {
+  if (cle) {
+    const o = donnees.offres.find(x => x.cle === cle) ?? donnees.perso.favoris.find(x => x.cle === cle);
+    if (o) ouvrir(o); else annoncer('Cette offre n’est plus disponible.');
+  } else if (sujet === 'nouvelles') { if (ouverte) fermer(); regler({ vue: 'toutes', tri: 'profil' }); }
+}
+navigator.serviceWorker?.addEventListener('message', e => { charger().then(() => { if (donnees) suivreNotification(e.data ?? {}); }); });
+function suivreAdresse() {
+  const p = new URLSearchParams(location.search);
+  if (!p.has('offre') && !p.has('pour-moi')) return;
+  history.replaceState(null, '', '/');
+  suivreNotification({ cle: p.get('offre'), sujet: p.has('pour-moi') ? 'nouvelles' : '' });
+}
+
 function dessinerTheme() {
   const mode = document.documentElement.dataset.theme ?? (sombre.matches ? 'sombre' : 'clair');
   const b = $('#theme');
@@ -594,6 +733,7 @@ async function charger() {
       const connues = donnees && new Set(donnees.offres.map(o => o.cle));
       donnees = neuves;
       sources = new Map(donnees.sources.map(s => [s.id, s]));
+      nomsSources = new Map(donnees.sources.map(s => [s.id, s.nom]));
       domaines = new Map(donnees.domaines);
       contrats = new Map(donnees.contrats);
       secteurs = new Map(donnees.secteurs);
@@ -605,6 +745,8 @@ async function charger() {
       if (!parcourt) dessiner();
       else if (n) annoncer(n > 1 ? `${nb(n)} nouvelles offres` : '1 nouvelle offre', { action: 'Afficher', faire: () => dessiner({ haut: true }), duree: 0 });
       if ($('#sources').open) dessinerSources();
+      if (!connues) suivreAdresse();
+      synchroniser();
     }
     dessinerEtat();
     if (copie) annoncerCoupure();
@@ -638,7 +780,8 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft') voisine(-1);
   else if (e.key === 'ArrowRight') voisine(1);
 });
-for (const [id, cle] of [['#f-domaine', 'domaine'], ['#f-lieu', 'lieu'], ['#f-contrat', 'contrat'], ['#tri', 'tri']]) $(id).onchange = e => regler({ [cle]: e.target.value });
+for (const [id, cle] of [['#f-domaine', 'domaine'], ['#f-lieu', 'lieu'], ['#f-contrat', 'contrat']]) $(id).onchange = e => regler({ [cle]: e.target.value });
+$('#tri').onchange = e => { regler({ tri: e.target.value }); if (reglages.tri === 'profil' && sansProfil()) ouvrirProfil(); };
 $('#non-lues').onchange = e => regler({ nonLues: e.target.checked });
 $('#closes').onchange = e => regler({ closes: e.target.checked });
 $('#effacer').onclick = effacerFiltres;
