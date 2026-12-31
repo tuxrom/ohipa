@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { cleLien, jourLocal, lireDate, lireFlux, lireJour, texte } from '../analyse.mjs';
 import { aDesDetails, details, lire, montrer } from '../extracteurs.mjs';
+import { afficher, modifier, rafraichir, reprendre } from '../public/perso.js';
 import { ARCHIPELS, contrat, CONTRATS, champsDuTexte, domaine, DOMAINES, limite, situer } from '../referentiel.mjs';
 
 test('dates : formats rencontrés, à l’heure de Tahiti', () => {
@@ -154,4 +155,20 @@ test('extracteurs : balisage figé de deux sites', () => {
   assert.equal(interim[0]?.titre, 'Maçon');
   assert.equal(interim[0]?.lien, 'https://www.exemple.pf/emploi/9');
   assert.throws(() => lire('recruitee', 'pas du JSON', base));
+});
+
+test('perso : favoris et mots propres à chaque navigateur', () => {
+  const a = { cle: 'a', lien: 'https://x.pf/a', titre: 'A', ts: 5 }, b = { cle: 'b', lien: 'https://x.pf/b', titre: 'B', ts: 6 };
+  let p = modifier({}, { ajouter: a });
+  p = modifier(modifier(p, { ajouter: a }), { ajouter: b });
+  assert.deepEqual(p.favoris.map(f => f.cle), ['a', 'b']);
+  p = modifier(p, { mots: [' comptable ', 'comptable', ''] });
+  assert.deepEqual(p.mots, ['comptable']);
+  // Une offre changée est mise à jour ; une offre oubliée est gardée, donnée pour retirée à l'affichage seulement.
+  const enLigne = [{ ...a, titre: 'A2' }];
+  assert.deepEqual(rafraichir(p, enLigne).favoris, [enLigne[0], b]);
+  assert.deepEqual(afficher(p, enLigne).favoris.map(f => f.retiree), [undefined, 6]);
+  assert.deepEqual(modifier(p, { retirer: 'a' }).favoris, [b]);
+  assert.deepEqual(reprendre(modifier({}, { ajouter: b }), { favoris: [a, b], mots: ['stage'] }), { favoris: [b, a], mots: ['stage'] });
+  assert.deepEqual(reprendre({}, 'abîmé'), { favoris: [], mots: [] });
 });
