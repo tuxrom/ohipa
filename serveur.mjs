@@ -48,7 +48,6 @@ let offres = new Map();           // clé -> offre
 let parcours = {};                // source paginée -> date du dernier parcours complet
 const etats = new Map(sources.map(s => [s.id, { ok: null, erreur: null }]));
 let maj = null, enCours = null, debut = 0, version = 0;
-let perso = { favoris: [], mots: [] };   // favoris : copies d'offres, conservées sans limite de durée
 
 try {
   const c = JSON.parse(await readFile(ici('./donnees/offres.json'), 'utf8'));
@@ -62,11 +61,12 @@ try {
   }
 }
 
-try {
-  perso = { ...perso, ...JSON.parse(await readFile(ici('./donnees/perso.json'), 'utf8')) };
-} catch (e) {
-  if (e.code !== 'ENOENT') { console.error(`donnees/perso.json est illisible (${e.message}). Corrigez-le ou renommez-le avant de relancer : il contient vos offres enregistrées.`); process.exit(1); }
-}
+// Offres enregistrées et mots suivis sont dans le navigateur de chacun (public/perso.js). L'ancien fichier commun
+// n'est relu que sur un poste personnel, pour y être repris : un serveur partagé ne le montre à personne.
+const PARTAGE = !!(process.env.HOTE || process.env.HOTES_AUTORISES);
+const ancienPerso = PARTAGE ? undefined : await readFile(ici('./donnees/perso.json'), 'utf8').then(JSON.parse).catch(e => {
+  if (e.code !== 'ENOENT') console.warn(`donnees/perso.json est illisible (${e.message}) : vos anciennes offres enregistrées ne sont pas reprises.`);
+});
 
 let ecritures = Promise.resolve();   // une écriture à la fois : deux écritures du même fichier se mélangeraient
 function enregistrer(nom, contenu) {
@@ -324,7 +324,7 @@ const pages = new Map();     // pages lues, en mémoire seulement
 const lectures = new Map();  // lectures en cours : un clic rejoint celle qui a commencé d'avance
 const refus = new Set();     // sources qui refusent la lecture : inutile de les solliciter d'avance
 let poids = 0;
-const trouver = cle => offres.get(cle) ?? perso.favoris.find(a => a.cle === cle);
+const trouver = cle => offres.get(cle);
 const estDocument = o => /\.pdf$/i.test(new URL(o.lien).pathname);
 
 function oublierPage(cle) {
@@ -396,23 +396,6 @@ async function telechargerDocument(o) {
   return octets;
 }
 
-// ---------------------------------------------------------------- données personnelles
-
-async function modifierPerso(m) {
-  if (typeof m.ajouter === 'string') {
-    const o = trouver(m.ajouter);
-    if (!o) return false;
-    if (!perso.favoris.some(f => f.cle === o.cle)) perso.favoris.push(structuredClone(o));
-  } else if (typeof m.retirer === 'string') perso.favoris = perso.favoris.filter(f => f.cle !== m.retirer);
-  else if (Array.isArray(m.mots)) perso.mots = [...new Set(m.mots.map(x => String(x).trim().slice(0, 60)).filter(Boolean))].slice(0, 50);
-  else return false;
-  version++;
-  await enregistrer('perso', perso);
-  return true;
-}
-/** Une offre enregistrée suit l'état de l'offre en ligne ; oubliée de l'archive, elle est donnée pour retirée. */
-const monPerso = () => ({ mots: perso.mots, favoris: perso.favoris.map(f => montrer(offres.get(f.cle) ?? { ...f, retiree: f.retiree ?? f.ts })) });
-
 async function corpsJson(req) {
   const morceaux = [];
   let total = 0;
@@ -423,7 +406,7 @@ async function corpsJson(req) {
 // ---------------------------------------------------------------- serveur
 
 const FICHIERS = { '/': ['index.html', 'text/html'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/style.css': ['style.css', 'text/css'],
-  '/app.js': ['app.js', 'text/javascript'], '/lecture.js': ['lecture.js', 'text/javascript'], '/theme.js': ['theme.js', 'text/javascript'] };
+  '/app.js': ['app.js', 'text/javascript'], '/lecture.js': ['lecture.js', 'text/javascript'], '/theme.js': ['theme.js', 'text/javascript'], '/perso.js': ['perso.js', 'text/javascript'] };
 // En conteneur derrière un proxy : HOTES_AUTORISES=ohipa.exemple.fr (séparés par des virgules).
 const HOTES = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`, ...(process.env.HOTES_AUTORISES ?? '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean)]);
 const origineAutorisee = o => { try { return HOTES.has(new URL(o).host.toLowerCase()); } catch { return false; } };
@@ -443,7 +426,6 @@ const serveur = createServer(async (req, res) => {
     // Une page d'un autre site ne doit pas pouvoir écrire ici : seules les requêtes de cette page passent.
     if (req.method !== 'GET' && (req.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin' || req.method !== 'GET' && req.headers.origin && !origineAutorisee(req.headers.origin)) return envoyer(403, 'text/plain', 'Origine refusée');
     if (req.method === 'POST' && chemin === '/api/actualiser') { actualiser(); return json(202, {}); }
-    if (req.method === 'PUT' && chemin === '/api/perso') { const ok = await modifierPerso(await corpsJson(req)); return json(ok ? 200 : 400, monPerso()); }
     if (req.method === 'PUT' && chemin === '/api/preparer') {
       const { cles, urgent } = await corpsJson(req);
       if (!Array.isArray(cles)) return json(400, {});
@@ -453,7 +435,7 @@ const serveur = createServer(async (req, res) => {
     if (req.method !== 'GET') return envoyer(405, 'text/plain', 'Méthode refusée');
     if (chemin === '/api/lecture' || chemin === '/api/document') {
       const o = trouver(searchParams.get('cle'));
-      if (!o) return json(404, { erreur: 'offre inconnue' });
+      if (!o) return json(404, { erreur: 'elle n’existe plus dans ʻOhipa' });
       try {
         if (chemin === '/api/lecture') {
           if (parId.get(o.source)?.sansTexte) return json(200, { sansTexte: true });
@@ -469,7 +451,7 @@ const serveur = createServer(async (req, res) => {
       const jour = jourLocal(Date.now()), etat = `${version}-${jour}`;
       if (searchParams.get('version') === etat) return json(200, { application: 'ohipa', version: etat, inchange: true, enCours: !!enCours });
       return json(200, {
-        application: 'ohipa', version: etat, jour, perso: monPerso(), maj, enCours: !!enCours, fuseau: FUSEAU, secteurs: SECTEURS, domaines: DOMAINES, contrats: CONTRATS, archipels: ARCHIPELS, aConsulter,
+        application: 'ohipa', version: etat, jour, ancienPerso, maj, enCours: !!enCours, fuseau: FUSEAU, secteurs: SECTEURS, domaines: DOMAINES, contrats: CONTRATS, archipels: ARCHIPELS, aConsulter,
         sources: sources.map(({ id, nom, secteur, officiel, site, url }) => ({ id, nom, secteur, officiel, site: site ?? [url].flat()[0], ...etats.get(id) })),
         offres: [...offres.values()].map(montrer).sort((a, b) => b.ts - a.ts || b.vu - a.vu),
       });

@@ -1,4 +1,5 @@
 import { extraire } from './lecture.js';
+import { afficher, modifier, rafraichir, reprendre } from './perso.js';
 
 const $ = s => document.querySelector(s);
 const PAR_PAGE = 60;
@@ -7,7 +8,7 @@ const etroit = matchMedia('(max-width: 1000px)');
 const sombre = matchMedia('(prefers-color-scheme: dark)');
 
 const lireStock = (cle, defaut) => { try { return JSON.parse(localStorage.getItem(cle)) ?? defaut; } catch { return defaut; } };
-const ecrireStock = (cle, v) => { try { localStorage.setItem(cle, JSON.stringify(v)); } catch { /* stockage désactivé : réglages non conservés */ } };
+const ecrireStock = (cle, v) => { try { localStorage.setItem(cle, JSON.stringify(v)); return true; } catch { return false; /* stockage désactivé : réglages non conservés */ } };
 
 const reglages = { vue: 'toutes', domaine: '', lieu: '', contrat: '', nonLues: false, closes: false, tri: 'recentes', masquees: [], taille: 1, ...lireStock('ohipa.reglages', {}) };
 const repere = lireStock('ohipa.visite', null) ?? Date.now(); // ce qui arrive après est « nouveau »
@@ -119,22 +120,35 @@ function taire(sujet) {
   sujetAnnonce = '';
 }
 
-/** Offres enregistrées et mots suivis sont gardés par le serveur, dans donnees/perso.json. */
-async function modifierPerso(corps) {
-  try {
-    const r = await fetch('/api/perso', { method: 'PUT', body: JSON.stringify(corps) });
-    if (!r.ok) throw new Error(r.status);
-    donnees.perso = await r.json();
-  } catch { annoncer('Modification non enregistrée. ʻOhipa est-il lancé ?'); return false; }
+/** Offres enregistrées et mots suivis restent dans ce navigateur : le serveur peut être partagé. */
+const lirePerso = () => lireStock('ohipa.perso', {});
+function chargerPerso() {
+  // Avant, ils étaient dans donnees/perso.json : on les reprend une fois.
+  if (donnees.ancienPerso && !lireStock('ohipa.repris', false) && ecrireStock('ohipa.perso', reprendre(lirePerso(), donnees.ancienPerso))) ecrireStock('ohipa.repris', true);
+  const garde = lirePerso();
+  if (garde.favoris?.length) ecrireStock('ohipa.perso', rafraichir(garde, donnees.offres));
+  montrerPerso();
+}
+function montrerPerso() {
+  donnees.perso = donnees.maj ? afficher(lirePerso(), donnees.offres) : rafraichir(lirePerso(), donnees.offres);
   preparerMots();
+}
+function redessinerPerso() {
+  montrerPerso();
   dessiner();
   if (ouverte) dessinerGarder();
+}
+function modifierPerso(m) {
+  if (!ecrireStock('ohipa.perso', modifier(lirePerso(), m))) { annoncer('Modification non enregistrée : ce navigateur refuse de garder des données.'); return false; }
+  redessinerPerso();
   return true;
 }
-async function basculerGarde(o) {
+// Modification faite dans un autre onglet.
+addEventListener('storage', e => { if (donnees && (e.key === 'ohipa.perso' || e.key === null)) redessinerPerso(); });
+function basculerGarde(o) {
   const garde = estGardee(o);
-  if (!await modifierPerso(garde ? { retirer: o.cle } : { ajouter: o.cle })) return;
-  annoncer(garde ? 'Offre retirée des enregistrées' : 'Offre enregistrée', { action: 'Annuler', faire: () => modifierPerso(garde ? { ajouter: o.cle } : { retirer: o.cle }) });
+  if (!modifierPerso(garde ? { retirer: o.cle } : { ajouter: o })) return;
+  annoncer(garde ? 'Offre retirée des enregistrées' : 'Offre enregistrée', { action: 'Annuler', faire: () => modifierPerso(garde ? { ajouter: o } : { retirer: o.cle }) });
 }
 function preparerMots() {
   motifs = donnees.perso.mots.map(mot => ({ mot, re: new RegExp(`(^|[^a-z0-9])${simplifier(mot).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }));
@@ -275,12 +289,12 @@ function gestionMots() {
   const champ = el('input', { id: 'mot', placeholder: 'comptable, Raiatea, stage…', ariaLabel: 'Mot ou expression à suivre', maxLength: 60 });
   return el('div', { className: 'gestion' },
     el('p', {}, 'Toutes les offres qui contiennent l’un de ces mots.'),
-    el('form', { onsubmit: async e => {
+    el('form', { onsubmit: e => {
       e.preventDefault();
       const neufs = champ.value.split(',').map(m => m.trim()).filter(Boolean);
       if (!neufs.length) return;
       champ.value = '';
-      await modifierPerso({ mots: [...mots, ...neufs] });
+      modifierPerso({ mots: [...mots, ...neufs] });
       $('#mot')?.focus();
     } }, champ, el('button', { className: 'bouton' }, 'Suivre')),
     mots.length > 0 && el('div', { className: 'puces' }, ...mots.map(m => el('button', { title: 'Ne plus suivre', ariaLabel: `Ne plus suivre ${m}`, onclick: () => modifierPerso({ mots: mots.filter(x => x !== m) }) }, `${m} ×`))));
@@ -573,7 +587,7 @@ async function charger() {
       contrats = new Map(donnees.contrats);
       secteurs = new Map(donnees.secteurs);
       preparerFormats(donnees.fuseau);
-      preparerMots();
+      chargerPerso();
       // Ne pas déplacer la liste sous les yeux de quelqu'un qui la parcourt : on propose les nouveautés.
       const parcourt = ordre.length && ($('#liste').scrollTop > 40 || ouverte);
       const n = parcourt && connues ? listeDeBase(reglages.vue).filter(o => !connues.has(o.cle)).length : 0;

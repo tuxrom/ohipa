@@ -61,10 +61,24 @@ Actualisation toutes les 30 minutes tant que ʻOhipa tourne.
 
 ## Vos données et le partage
 
-- `donnees/perso.json` : offres enregistrées et mots suivis. **À sauvegarder** si vous changez de poste.
+- **Offres enregistrées, mots suivis, réglages** : dans votre navigateur seulement. Personne d'autre ne les voit, même si ʻOhipa est partagé. Ils ne suivent pas d'un ordinateur ou d'un navigateur à l'autre, et effacer les données du site les efface.
+- Une offre enregistrée reste dans votre liste, avec son lien. Son texte complet n'est plus lisible ici quand ʻOhipa l'a oubliée.
+- Venant d'une version plus ancienne, le contenu de `donnees/perso.json` est repris au premier lancement.
 - `donnees/offres.json` : les offres lues. Se reconstruit tout seul.
 
 Pour donner ʻOhipa à un collègue, envoyez le dossier en ZIP **sans le sous-dossier `donnees`**. Le reste ne contient rien de personnel.
+
+## Héberger pour plusieurs personnes
+
+Le `Dockerfile` fourni lance ʻOhipa sur un serveur :
+
+```sh
+docker build -t ohipa .
+docker run -d -p 4181:4181 -v ohipa-donnees:/app/donnees -e HOTES_AUTORISES=ohipa.exemple.pf ohipa
+```
+
+- `HOTES_AUTORISES` : l'adresse tapée par les visiteurs, avec le port s'il y en a un (`serveur:4181`). Plusieurs adresses se séparent par des virgules. Sans elle, la page répond « Hôte refusé ».
+- ʻOhipa n'a pas de mot de passe : toute personne qui atteint l'adresse peut consulter les offres.
 
 ## Ajouter une source
 
