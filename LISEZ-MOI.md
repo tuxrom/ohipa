@@ -4,7 +4,7 @@ Les offres d'emploi de Polynésie française, et d'elle seule, réunies sur une 
 
 *ʻOhipa* veut dire « travail » en tahitien. Le logo est une herminette, l'outil des artisans polynésiens.
 
-ʻOhipa ne fait que lire. Il ne postule jamais et n'envoie rien : pour candidater, passez par le bouton « Voir sur le site ».
+ʻOhipa ne postule jamais à votre place. Le bouton « Postuler » vous mène au bon endroit : le site de l'offre, ou un e-mail prêt à relire dans votre messagerie. C'est vous qui joignez le CV et envoyez.
 
 ## Lancer
 
@@ -17,6 +17,8 @@ Au tout premier lancement, comptez une à deux minutes pour que la liste soit co
 ## Utiliser
 
 - **Lire une offre** : cliquez sur son titre, elle s'ouvre à droite, fiche PDF comprise. Flèches gauche et droite pour passer à la suivante, Échap pour fermer. Ctrl + clic ouvre directement le site d'origine.
+- **Postuler** : si l'annonce donne une adresse pour les candidatures, le bouton prépare un e-mail (destinataire, objet, référence, texte de départ). L'adresse est aussi affichée : un clic la copie. Sinon, le bouton ouvre l'offre sur son site, ou la fiche PDF, qui indique comment candidater.
+- **Mon profil** : vos métiers, lieux et contrats. Le tri « Proches de mon profil » place en tête les offres qui y correspondent ou qui contiennent un mot suivi. Un lieu ou un contrat que l'offre ne précise pas ne l'écarte pas.
 - **À saisir bientôt** : sans offre ouverte, la partie droite montre les candidatures qui ferment dans les trois semaines.
 - **Métier, Île, Contrat** : les filtres se combinent. Le nombre d'offres est indiqué à côté de chaque choix.
 - **Trier** : « Plus récentes » ou « Date limite proche ».
@@ -40,6 +42,19 @@ Actualisation toutes les 30 minutes tant que ʻOhipa tourne.
 Sans connexion, l'application montre la dernière liste reçue et le texte des 100 dernières offres ouvertes. Les fiches PDF demandent une connexion.
 
 Sur votre poste, l'application installée ne remplace pas `Lancer Ohipa.cmd` : sans lui, les offres ne se mettent plus à jour.
+
+## Recevoir des notifications
+
+Dans « Mon profil », activez « Me prévenir », puis vérifiez avec « Envoyer un essai ». À faire sur chaque appareil. Vous êtes prévenu, même quand la page est fermée :
+
+- des **nouvelles offres** pour votre profil et vos mots suivis, regroupées, au plus une fois toutes les trois heures ;
+- des **dates limites** de vos offres enregistrées, trois jours avant puis la veille.
+
+Rien ne part entre 20 h et 7 h, heure de Tahiti.
+
+- **iPhone, iPad** : installez d'abord ʻOhipa sur l'écran d'accueil et ouvrez-le depuis son icône.
+- **Adresse partagée** : elle doit être en `https://`.
+- **Sur votre poste** : `Lancer Ohipa.cmd` doit tourner, et le navigateur aussi.
 
 ## Ce que valent les informations
 
@@ -72,10 +87,12 @@ Sur votre poste, l'application installée ne remplace pas `Lancer Ohipa.cmd` : s
 
 ## Vos données et le partage
 
-- **Offres enregistrées, mots suivis, réglages** : dans votre navigateur seulement. Personne d'autre ne les voit, même si ʻOhipa est partagé. Ils ne suivent pas d'un ordinateur ou d'un navigateur à l'autre, et effacer les données du site les efface.
+- **Offres enregistrées, mots suivis, profil, réglages** : dans votre navigateur. Personne d'autre ne les voit, même si ʻOhipa est partagé. Ils ne suivent pas d'un ordinateur ou d'un navigateur à l'autre, et effacer les données du site les efface.
+- **Si vous activez les notifications**, le serveur ʻOhipa garde pour cet appareil une copie de votre profil, de vos mots suivis, de vos sources masquées et de la liste de vos offres enregistrées, sans nom ni e-mail (`donnees/abonnes.json`). Les désactiver efface cette copie. Les messages passent, chiffrés, par le service du navigateur (Google, Microsoft, Mozilla ou Apple).
 - Une offre enregistrée reste dans votre liste, avec son lien. Son texte complet n'est plus lisible ici quand ʻOhipa l'a oubliée.
 - Venant d'une version plus ancienne, le contenu de `donnees/perso.json` est repris au premier lancement.
 - `donnees/offres.json` : les offres lues. Se reconstruit tout seul.
+- `donnees/cles-push.json` : la clé secrète qui signe les notifications. À ne pas partager. Si elle est perdue, chaque appareil se réabonne à sa prochaine visite.
 
 Pour donner ʻOhipa à un collègue, envoyez le dossier en ZIP **sans le sous-dossier `donnees`**. Le reste ne contient rien de personnel.
 
@@ -89,7 +106,9 @@ docker run -d -p 4181:4181 -v ohipa-donnees:/app/donnees -e HOTES_AUTORISES=ohip
 ```
 
 - `HOTES_AUTORISES` : l'adresse tapée par les visiteurs, avec le port s'il y en a un (`serveur:4181`). Plusieurs adresses se séparent par des virgules. Sans elle, la page répond « Hôte refusé ».
-- **HTTPS est nécessaire** pour installer l'application et la consulter hors ligne. En `http://`, ʻOhipa marche, mais sans ces deux fonctions.
+- **HTTPS est nécessaire** pour installer l'application, la consulter hors ligne et recevoir des notifications. En `http://`, ʻOhipa marche, mais sans ces trois fonctions.
+- **Gardez le volume `ohipa-donnees`** d'une version à l'autre : il contient les abonnements aux notifications.
+- Le serveur doit pouvoir joindre en HTTPS `fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.notify.windows.com` et `*.push.apple.com`.
 - ʻOhipa n'a pas de mot de passe : toute personne qui atteint l'adresse peut consulter les offres.
 
 ## Ajouter une source

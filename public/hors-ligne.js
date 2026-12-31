@@ -1,7 +1,7 @@
-// Service worker : permet d'installer ʻOhipa et de le consulter sans connexion.
+// Service worker : permet d'installer ʻOhipa, de le consulter sans connexion et de recevoir ses notifications.
 // Le réseau passe toujours en premier : une nouvelle version s'affiche dès qu'elle est en ligne. La copie ne sert qu'en secours.
 const PAGE = 'ohipa-page-1', OFFRES = 'ohipa-offres-1', TEXTES = 'ohipa-textes-1';
-const COQUILLE = ['/', '/style.css', '/theme.js', '/app.js', '/lecture.js', '/perso.js', '/logo.svg', '/manifeste.webmanifest', '/icone-192.png'];
+const COQUILLE = ['/', '/style.css', '/theme.js', '/app.js', '/lecture.js', '/perso.js', '/affinite.js', '/postuler.js', '/alertes.js', '/logo.svg', '/manifeste.webmanifest', '/icone-192.png'];
 const TEXTES_MAX = 100;   // dernières offres ouvertes, relisibles sans connexion
 
 self.addEventListener('install', e => {
@@ -38,4 +38,22 @@ self.addEventListener('fetch', e => {
   if (pathname === '/api/offres') e.respondWith(repondre(e, OFFRES, pathname));
   else if (pathname === '/api/lecture') e.respondWith(repondre(e, TEXTES, pathname + search));
   else if (COQUILLE.includes(pathname)) e.respondWith(repondre(e, PAGE, pathname));
+});
+
+// ---------------------------------------------------------------- notifications
+
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data.json(); } catch { /* message illisible : on montre quand même quelque chose, le navigateur l'exige */ }
+  e.waitUntil(self.registration.showNotification(m.titre ?? 'ʻOhipa', { body: m.texte ?? 'Ouvrez ʻOhipa pour voir les nouveautés.', icon: '/icone-192.png', lang: 'fr', tag: m.sujet, renotify: !!m.sujet, data: m }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const { cle, sujet } = e.notification.data ?? {};
+  e.waitUntil((async () => {
+    const [page] = await self.clients.matchAll({ type: 'window' });
+    if (!page) return self.clients.openWindow(cle ? `/?offre=${encodeURIComponent(cle)}` : sujet === 'nouvelles' ? '/?pour-moi' : '/');
+    await page.focus();
+    page.postMessage({ cle, sujet });
+  })());
 });
