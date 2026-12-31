@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ʻOhipa</title>
+<meta name="description" content="Les offres d’emploi de Polynésie française sur une seule page">
+<meta name="theme-color" content="#8a1c4e">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icone-apple.png">
+<link rel="manifest" href="/manifeste.webmanifest">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -22,6 +26,7 @@
   <symbol id="i-apres" viewBox="0 0 24 24"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></symbol>
   <symbol id="i-sortir" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-9 9M17 14.500V19H5V7h4.5"/></symbol>
   <symbol id="i-retour" viewBox="0 0 24 24"><path d="M20 12H4.500M11 5.500 4.500 12l6.500 6.500"/></symbol>
+  <symbol id="i-installer" viewBox="0 0 24 24"><path d="M12 4v11M7 10.500l5 5 5-5M4.500 19.500h15"/></symbol>
   <symbol id="i-delai" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></symbol>
 </svg>
 
@@ -34,6 +39,7 @@
       <kbd aria-hidden="true">/</kbd>
     </label>
     <div class="commandes">
+      <button id="installer" class="commande" title="Installer ʻOhipa comme une application" aria-label="Installer ʻOhipa comme une application" hidden><svg class="i" aria-hidden="true"><use href="#i-installer"/></svg><span class="libelle">Installer</span></button>
       <button id="actualiser" class="commande"><svg class="i" aria-hidden="true"><use href="#i-actualiser"/></svg><span id="heure"></span></button>
       <button id="ouvrir-sources" class="commande"><svg class="i" aria-hidden="true"><use href="#i-sources"/></svg><span class="libelle">Sources</span><span id="pannes" class="pastille" hidden></span></button>
       <button id="theme" class="commande"><svg class="i soleil" aria-hidden="true"><use href="#i-soleil"/></svg><svg class="i lune" aria-hidden="true"><use href="#i-lune"/></svg></button>

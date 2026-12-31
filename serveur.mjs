@@ -406,12 +406,14 @@ async function corpsJson(req) {
 // ---------------------------------------------------------------- serveur
 
 const FICHIERS = { '/': ['index.html', 'text/html'], '/logo.svg': ['logo.svg', 'image/svg+xml'], '/style.css': ['style.css', 'text/css'],
-  '/app.js': ['app.js', 'text/javascript'], '/lecture.js': ['lecture.js', 'text/javascript'], '/theme.js': ['theme.js', 'text/javascript'], '/perso.js': ['perso.js', 'text/javascript'] };
+  '/app.js': ['app.js', 'text/javascript'], '/lecture.js': ['lecture.js', 'text/javascript'], '/theme.js': ['theme.js', 'text/javascript'], '/perso.js': ['perso.js', 'text/javascript'],
+  '/hors-ligne.js': ['hors-ligne.js', 'text/javascript'], '/manifeste.webmanifest': ['manifeste.webmanifest', 'application/manifest+json'],
+  ...Object.fromEntries(['192', '512', 'apple', 'masquable'].map(n => [`/icone-${n}.png`, [`icone-${n}.png`, 'image/png']])) };
 // En conteneur derrière un proxy : HOTES_AUTORISES=ohipa.exemple.fr (séparés par des virgules).
 const HOTES = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`, ...(process.env.HOTES_AUTORISES ?? '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean)]);
 const origineAutorisee = o => { try { return HOTES.has(new URL(o).host.toLowerCase()); } catch { return false; } };
 const COMMUNS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https:; frame-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https:; frame-src blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
 const serveur = createServer(async (req, res) => {
   const envoyer = (code, type, corps) => {

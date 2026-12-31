@@ -481,7 +481,7 @@ async function chargerTexte(o) {
       // La page donne parfois ce que la liste ne disait pas : date limite, lieu, contrat.
       if (page.offre && ouverte === o) dessinerFiche(page.offre);
     }
-  } catch { noeuds = [avis('ʻOhipa ne répond plus. Relancez-le, puis rouvrez l’offre.')]; }
+  } catch { noeuds = [avis(`${COUPURE} Le texte de cette offre n’est pas gardé sur cet appareil.`), o.resume && el('p', {}, o.resume)]; }
   if (ouverte !== o) return; // une autre offre a été ouverte entre-temps
   if (pdf) {
     adressePdf = URL.createObjectURL(pdf);
@@ -561,6 +561,7 @@ function dessinerTheme() {
   const b = $('#theme');
   b.dataset.mode = mode;
   b.title = b.ariaLabel = mode === 'sombre' ? 'Passer en thème clair' : 'Passer en thème sombre';
+  $('meta[name=theme-color]').content = getComputedStyle($('.entete')).backgroundColor;   // barre de l'application installée
 }
 $('#theme').onclick = () => {
   const choix = $('#theme').dataset.mode === 'sombre' ? 'clair' : 'sombre';
@@ -571,13 +572,23 @@ $('#theme').onclick = () => {
 sombre.addEventListener('change', dessinerTheme);
 dessinerTheme();
 
+// Sur le poste où il tourne, ʻOhipa se relance ; ailleurs, c'est la connexion ou le serveur qui manque.
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const COUPURE = LOCAL ? 'ʻOhipa est arrêté. Relancez « Lancer Ohipa ».' : 'Pas de connexion à ʻOhipa.';
+
+function annoncerCoupure() {
+  annoncer(donnees?.maj ? `${COUPURE} Offres du ${fLong.format(donnees.maj)} à ${fHeure.format(donnees.maj)}.` : COUPURE, { duree: 0, sujet: 'arret' });
+}
+
 async function charger() {
   clearTimeout(relance);
   try {
     const r = await fetch(`/api/offres?version=${encodeURIComponent(donnees?.version ?? '')}`);
     if (!r.ok) throw new Error(r.status);
-    const neuves = await r.json();
-    taire('arret');
+    const neuves = await r.json(), copie = r.headers.has('X-Hors-Ligne');   // copie gardée par hors-ligne.js
+    if (copie && donnees) throw new Error('hors ligne');
+    if (copie) Object.assign(neuves, { version: '', enCours: false, jour: new Intl.DateTimeFormat('en-CA', { timeZone: neuves.fuseau }).format(Date.now()) });
+    else taire('arret');
     if (neuves.inchange) donnees.enCours = neuves.enCours;
     else {
       const connues = donnees && new Set(donnees.offres.map(o => o.cle));
@@ -596,10 +607,12 @@ async function charger() {
       if ($('#sources').open) dessinerSources();
     }
     dessinerEtat();
+    if (copie) annoncerCoupure();
   } catch (e) {
-    console.error(e);
+    if (e.message !== 'hors ligne') console.error(e);
+    if (donnees) { donnees.enCours = false; dessinerEtat(); }
     document.body.classList.remove('en-cours');
-    annoncer('ʻOhipa est arrêté. Relancez « Lancer Ohipa ».', { duree: 0, sujet: 'arret' });
+    annoncerCoupure();
     $('#actualiser').disabled = false;
   }
   relance = setTimeout(charger, donnees?.enCours ? 2000 : 60_000);
@@ -635,3 +648,15 @@ $('#fermer-sources').onclick = () => $('#sources').close();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) charger(); });
 addEventListener('pagehide', () => ecrireStock('ohipa.visite', Date.now()));
 charger();
+
+// ---------------------------------------------------------------- application installable
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/hors-ligne.js').catch(e => console.warn('Mode hors ligne indisponible :', e.message));
+let invite = null;   // proposée par Chrome et Edge quand l'installation est possible
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; $('#installer').hidden = false; });
+addEventListener('appinstalled', () => { $('#installer').hidden = true; });
+$('#installer').onclick = async () => {
+  $('#installer').hidden = true;   // une invite ne sert qu'une fois ; le navigateur en redonne une si l'on refuse
+  await invite?.prompt();
+  invite = null;
+};
