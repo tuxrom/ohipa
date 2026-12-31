@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "ʻOhipa",
+  "short_name": "ʻOhipa",
+  "description": "Les offres d'emploi de Polynésie française sur une seule page",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f0f3",
+  "theme_color": "#8a1c4e",
+  "categories": ["business", "news"],
+  "icons": [
+    { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icone-masquable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

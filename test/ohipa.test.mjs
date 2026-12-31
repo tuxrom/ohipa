@@ -1,6 +1,7 @@
 // Lancer avec « node --test ». Les extraits de pages sont réduits, mais gardent le balisage réel des sites.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { cleLien, jourLocal, lireDate, lireFlux, lireJour, texte } from '../analyse.mjs';
 import { aDesDetails, details, lire, montrer } from '../extracteurs.mjs';
@@ -171,4 +172,18 @@ test('perso : favoris et mots propres à chaque navigateur', () => {
   assert.deepEqual(modifier(p, { retirer: 'a' }).favoris, [b]);
   assert.deepEqual(reprendre(modifier({}, { ajouter: b }), { favoris: [a, b], mots: ['stage'] }), { favoris: [b, a], mots: ['stage'] });
   assert.deepEqual(reprendre({}, 'abîmé'), { favoris: [], mots: [] });
+});
+
+test('application installable : fichiers servis et icônes aux bonnes dimensions', () => {
+  const lireFichier = f => readFileSync(new URL('../' + f, import.meta.url));
+  const serveur = lireFichier('serveur.mjs').toString(), page = lireFichier('public/index.html').toString(), app = lireFichier('public/app.js').toString();
+  const coquille = eval(/COQUILLE = (\[.*?\])/.exec(lireFichier('public/hors-ligne.js'))[1]);
+  // Tout ce que la page charge doit être gardé, et servi ; sinon l'installation du mode hors ligne échoue.
+  const charges = [...page.matchAll(/(?:src|href)="(\/[\w.-]+\.(?:js|css|svg|webmanifest))"/g), ...app.matchAll(/from '\.(\/[\w-]+\.js)'/g)].map(m => m[1]);
+  assert.ok(charges.length >= 6);
+  for (const f of charges) assert.ok(coquille.includes(f), f + ' absent de la copie hors ligne');
+  for (const f of coquille.filter(f => !f.startsWith('/icone-'))) assert.ok(serveur.includes("'" + f + "':"), f + ' non servi');
+  const taille = f => { const o = lireFichier('public' + f); return o.readUInt32BE(16) + 'x' + o.readUInt32BE(20); };
+  for (const i of JSON.parse(lireFichier('public/manifeste.webmanifest')).icons) assert.equal(taille(i.src), i.sizes);
+  assert.equal(taille('/icone-apple.png'), '180x180');
 });

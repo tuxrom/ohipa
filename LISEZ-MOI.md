@@ -30,6 +30,17 @@ Au tout premier lancement, comptez une à deux minutes pour que la liste soit co
 
 Actualisation toutes les 30 minutes tant que ʻOhipa tourne.
 
+## Installer comme une application
+
+ʻOhipa peut avoir son icône et sa propre fenêtre, sur ordinateur comme sur téléphone.
+
+- **Chrome, Edge** : bouton « Installer » en haut de la page.
+- **iPhone, iPad** : dans Safari, Partager, puis « Sur l'écran d'accueil ».
+
+Sans connexion, l'application montre la dernière liste reçue et le texte des 100 dernières offres ouvertes. Les fiches PDF demandent une connexion.
+
+Sur votre poste, l'application installée ne remplace pas `Lancer Ohipa.cmd` : sans lui, les offres ne se mettent plus à jour.
+
 ## Ce que valent les informations
 
 - **Un champ absent n'est jamais deviné.** « Non précisée par la source » veut dire que le site ne donne pas de date limite. C'est le cas de toutes les offres d'Aravihi, qui n'indique que la date de vacance du poste.
@@ -78,6 +89,7 @@ docker run -d -p 4181:4181 -v ohipa-donnees:/app/donnees -e HOTES_AUTORISES=ohip
 ```
 
 - `HOTES_AUTORISES` : l'adresse tapée par les visiteurs, avec le port s'il y en a un (`serveur:4181`). Plusieurs adresses se séparent par des virgules. Sans elle, la page répond « Hôte refusé ».
+- **HTTPS est nécessaire** pour installer l'application et la consulter hors ligne. En `http://`, ʻOhipa marche, mais sans ces deux fonctions.
 - ʻOhipa n'a pas de mot de passe : toute personne qui atteint l'adresse peut consulter les offres.
 
 ## Ajouter une source
